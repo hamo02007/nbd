@@ -15,6 +15,14 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Extract project from Nabd.zip (if needed)
+        run: |
+          if [ ! -f www/index.html ] && [ -f Nabd.zip ]; then
+            unzip -n -q Nabd.zip -x ".github/*"
+          fi
+          ls -la
+          test -f www/index.html || { echo "www/index.html مش موجود"; exit 1; }
+
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
@@ -30,7 +38,9 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Copy Excel library into the app
-        run: cp node_modules/xlsx/dist/xlsx.full.min.js www/lib/
+        run: |
+          mkdir -p www/lib
+          cp node_modules/xlsx/dist/xlsx.full.min.js www/lib/
 
       - name: Create Android project
         run: |
@@ -41,7 +51,6 @@ jobs:
         run: |
           M=android/app/src/main/AndroidManifest.xml
           sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.CAMERA" />\n    <uses-feature android:name="android.hardware.camera" android:required="false" />#' "$M"
-          grep -n "permission\|uses-feature" "$M"
 
       - name: App icon & splash
         continue-on-error: true
@@ -50,14 +59,17 @@ jobs:
       - name: Sync web files
         run: npx cap sync android
 
-      - name: Fixed signing key (so updates install over the old version)
+      - name: Fixed signing key
         run: |
-          mkdir -p ~/.android
-          cp keystore/debug.keystore ~/.android/debug.keystore
+          if [ -f keystore/debug.keystore ]; then
+            mkdir -p ~/.android
+            cp keystore/debug.keystore ~/.android/debug.keystore
+          fi
 
       - name: Build APK
         working-directory: android
         run: |
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
           chmod +x gradlew
           ./gradlew assembleDebug --no-daemon --stacktrace
 
@@ -74,7 +86,7 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
-          name: "نبض v1.0.${{ github.run_number }}"
+          name: "Nabd v1.0.${{ github.run_number }}"
           body: "نسخة APK جاهزة للتثبيت على أندرويد."
           files: Nabd-*.apk
           make_latest: true
